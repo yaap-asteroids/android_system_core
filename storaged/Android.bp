@@ -1,0 +1,255 @@
+/*
+ * Copyright (C) 2017 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_defaults {
+    name: "storaged_defaults",
+
+    shared_libs: [
+        "android.hardware.health@1.0",
+        "android.hardware.health@2.0",
+        "android.hardware.health-V5-ndk",
+        "libbase",
+        "libbinder",
+        "libbinder_ndk",
+        "libcutils",
+        "libhidlbase",
+        "liblog",
+        "libprotobuf-cpp-lite",
+        "libutils",
+        "libz",
+        "packagemanager_aidl-cpp",
+        "storaged_aidl_interface-cpp",
+    ],
+
+    static_libs: [
+        "android.hardware.health-translate-ndk",
+        "libhealthhalutils",
+        "libhealthshim",
+    ],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wextra",
+        "-Wno-unused-parameter",
+    ],
+}
+
+cc_library_static {
+    name: "libstoraged",
+
+    defaults: ["storaged_defaults"],
+
+    srcs: [
+        "storaged.cpp",
+        "storaged_diskstats.cpp",
+        "storaged_info.cpp",
+        "storaged_service.cpp",
+        "storaged_utils.cpp",
+        "storaged_uid_monitor.cpp",
+        "storaged.proto",
+    ],
+
+    shared_libs: [
+        "storaged_aidl_interface-cpp",
+    ],
+
+    export_shared_lib_headers: [
+        "storaged_aidl_interface-cpp",
+    ],
+
+    header_libs: ["libbatteryservice_headers"],
+
+    logtags: ["EventLogTags.logtags"],
+
+    proto: {
+        type: "lite",
+        export_proto_headers: true,
+    },
+
+    export_include_dirs: ["include"],
+}
+
+cc_binary {
+    name: "storaged",
+
+    defaults: ["storaged_defaults"],
+
+    init_rc: ["storaged.rc"],
+
+    srcs: ["main.cpp"],
+
+    static_libs: [
+        "libstoraged",
+    ],
+}
+
+/*
+ * Run with:
+ *  adb shell /data/nativetest/storaged-unit-tests/storaged-unit-tests
+ */
+cc_test {
+    name: "storaged-unit-tests",
+
+    defaults: ["storaged_defaults"],
+
+    srcs: ["tests/storaged_test.cpp"],
+
+    static_libs: [
+        "libstoraged",
+    ],
+    test_suites: [
+        "general-tests",
+    ],
+}
+
+// AIDL interface between storaged and framework.jar
+aidl_interface {
+    name: "storaged_aidl_interface",
+    unstable: true,
+    srcs: [
+        "binder/android/os/IStoraged.aidl",
+        "binder/android/os/storaged/IStoragedPrivate.aidl",
+        "binder/android/os/storaged/UidInfo.aidl",
+        "binder/android/os/storaged/IoStats.aidl",
+        "binder/android/os/storaged/TaskInfo.aidl",
+    ],
+    local_include_dir: "binder",
+    backend: {
+        cpp: {
+            enabled: true,
+        },
+        java: {
+            enabled: true,
+        },
+        rust: {
+            enabled: true,
+        },
+    },
+}
+
+// AIDL interface between storaged and framework.jar
+filegroup {
+    name: "storaged_aidl",
+    srcs: [
+        "binder/android/os/IStoraged.aidl",
+    ],
+    path: "binder",
+}
+
+filegroup {
+    name: "storaged_aidl_private",
+    srcs: [
+        "binder/android/os/storaged/IStoragedPrivate.aidl",
+        "binder/android/os/storaged/UidInfo.aidl",
+        "binder/android/os/storaged/IoStats.aidl",
+        "binder/android/os/storaged/TaskInfo.aidl",
+    ],
+    path: "binder",
+}
+
+cc_defaults {
+    name: "storaged_service_fuzzer_defaults",
+    defaults: [
+        "storaged_defaults",
+        "service_fuzzer_defaults",
+        "fuzzer_disable_leaks",
+    ],
+    static_libs: [
+        "libstoraged",
+    ],
+    fuzz_config: {
+        cc: [
+            "dvander@google.com",
+        ],
+    },
+}
+
+cc_fuzz {
+    name: "storaged_service_fuzzer",
+    defaults: [
+        "storaged_service_fuzzer_defaults",
+    ],
+    srcs: ["tests/fuzzers/storaged_service_fuzzer.cpp"],
+}
+
+cc_fuzz {
+    name: "storaged_private_service_fuzzer",
+    defaults: [
+        "storaged_service_fuzzer_defaults",
+    ],
+    srcs: ["tests/fuzzers/storaged_private_service_fuzzer.cpp"],
+}
+
+rust_protobuf {
+    name: "libstoraged_proto_rust",
+    crate_name: "storaged_proto_rust",
+    protos: ["storaged.proto"],
+    source_stem: "storaged_proto",
+    host_supported: true,
+}
+
+rust_library {
+    name: "libstoraged_rust",
+    crate_name: "storaged_rust",
+    srcs: ["rust/src/lib.rs"],
+    edition: "2021",
+    host_supported: true,
+    rustlibs: [
+        "liblibc",
+        "libprotobuf",
+        "libstoraged_proto_rust",
+        "libcrc32fast",
+        "liblog_rust",
+    ],
+    target: {
+        android: {
+            rustlibs: [
+                "libbinder_rs",
+                "android.hardware.health-V5-rust",
+                "storaged_aidl_interface-rust",
+                "packagemanager_aidl-rust",
+                "android.os.permissions_aidl-rust",
+                "librustutils",
+            ],
+            static_libs: [
+                "android.hardware.health-translate-ndk",
+                "libhealthhalutils",
+                "libhealthshim",
+            ],
+            shared_libs: [
+                "libbase",
+                "libbinder",
+                "libutils",
+                "libcutils",
+                "android.hardware.health@1.0",
+                "android.hardware.health@2.0",
+                "android.hardware.health-V5-ndk",
+                "libbinder_ndk",
+                "libhidlbase",
+                "liblog",
+                "libprotobuf-cpp-lite",
+                "libz",
+                "packagemanager_aidl-cpp",
+                "storaged_aidl_interface-cpp",
+            ],
+        },
+    },
+}
