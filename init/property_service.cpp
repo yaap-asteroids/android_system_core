@@ -1148,6 +1148,25 @@ static void property_initialize_ro_vendor_api_level() {
     }
 }
 
+// Report a locked, verified bootloader to apps, as popular custom ROMs do. Hardware attestation
+// still reports the real state; recovery keeps the real values.
+static void spoof_boot_lock_state() {
+    if (IsRecoveryMode()) return;
+    static constexpr std::pair<const char*, const char*> kProps[] = {
+            {"ro.boot.verifiedbootstate", "green"}, {"ro.boot.flash.locked", "1"},
+            {"ro.boot.vbmeta.device_state", "locked"}, {"ro.boot.veritymode", "enforcing"},
+            {"ro.boot.warranty_bit", "0"},           {"ro.warranty_bit", "0"},
+    };
+    for (const auto& [name, value] : kProps) {
+        if (auto* pi = (prop_info*)__system_property_find(name)) {
+            __system_property_update(pi, value, strlen(value));
+        } else {
+            std::string error;
+            PropertySetNoSocket(name, value, &error);
+        }
+    }
+}
+
 void PropertyLoadBootDefaults() {
     // We read the properties and their values into a map, in order to always allow properties
     // loaded in the later property files to override the properties in loaded in the earlier
@@ -1249,6 +1268,7 @@ void PropertyLoadBootDefaults() {
     property_derive_build_fingerprint();
     property_initialize_ro_cpu_abilist();
     property_initialize_ro_vendor_api_level();
+    spoof_boot_lock_state();
 
     update_sys_usb_config();
 }
